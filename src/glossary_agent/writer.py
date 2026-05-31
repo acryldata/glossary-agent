@@ -12,9 +12,11 @@ STANDARD_CONTEXT: dict = {
     "dcterms": "http://purl.org/dc/terms/",
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "sh": "http://www.w3.org/ns/shacl#",
+    "glo": "https://vocab.glossary-agent.io/",
     "prefLabel": "skos:prefLabel",
     "definition": "skos:definition",
     "altLabel": "skos:altLabel",
+    "hiddenLabel": "skos:hiddenLabel",
     "scopeNote": "skos:scopeNote",
     "editorialNote": "skos:editorialNote",
     "broader": {"@id": "skos:broader", "@type": "@id"},
@@ -27,6 +29,8 @@ STANDARD_CONTEXT: dict = {
     "relatedMatch": {"@id": "skos:relatedMatch", "@type": "@id"},
     "isPartOf": {"@id": "dcterms:isPartOf", "@type": "@id"},
     "hasPart": {"@id": "dcterms:hasPart", "@type": "@id"},
+    "playsRoleOf": {"@id": "glo:playsRoleOf", "@type": "@id"},
+    "isRolePlayedBy": {"@id": "glo:isRolePlayedBy", "@type": "@id"},
     "created": {"@id": "dcterms:created", "@type": "xsd:dateTime"},
     "modified": {"@id": "dcterms:modified", "@type": "xsd:dateTime"},
     "creator": "dcterms:creator",
@@ -46,6 +50,8 @@ _PRED_TO_KEY: dict[str, str] = {
     "http://www.w3.org/2004/02/skos/core#relatedMatch": "skos:relatedMatch",
     "http://purl.org/dc/terms/isPartOf": "dcterms:isPartOf",
     "http://purl.org/dc/terms/hasPart": "dcterms:hasPart",
+    "https://vocab.glossary-agent.io/playsRoleOf": "glo:playsRoleOf",
+    "https://vocab.glossary-agent.io/isRolePlayedBy": "glo:isRolePlayedBy",
 }
 
 

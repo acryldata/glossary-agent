@@ -85,7 +85,7 @@ def update_term(iri: str, field: str, value: str) -> str:
     Update a single field on an existing glossary term.
 
     iri: Full IRI, or term name if unambiguous.
-    field: One of: name, definition, notes, editorial_note, owner
+    field: One of: name, definition, notes, editorial_note, hidden_label, owner
     value: New value for the field.
     """
     repo_path, graph, _ = _state()
@@ -155,7 +155,9 @@ def relate_terms(source_iri: str, target_iri: str, relationship: str) -> str:
     relationship: Plain-English phrase or shorthand, e.g.:
       "is a type of", "includes", "is related to", "is part of",
       "exactly the same as", "is very similar to",
-      or shorthand: "broader", "narrower", "related", "exactMatch", etc.
+      "plays the role of", "is role-played by",
+      or shorthand: "broader", "narrower", "related", "exactMatch",
+      "playsRoleOf", "isRolePlayedBy", etc.
     """
     repo_path, graph, _ = _state()
     return json.dumps(op_relate(graph, repo_path, source_iri, target_iri, relationship))

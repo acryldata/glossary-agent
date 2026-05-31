@@ -51,14 +51,22 @@ _RELS: dict[str, tuple[str, str | None]] = {
     "is a narrower version of": ("http://www.w3.org/2004/02/skos/core#narrowMatch", None),
     "is a broader version of":  ("http://www.w3.org/2004/02/skos/core#broadMatch",  None),
     "is loosely related to":    ("http://www.w3.org/2004/02/skos/core#relatedMatch", None),
+    # Role relationships (glossary-agent custom vocabulary)
+    "playsroleof":              ("https://vocab.glossary-agent.io/playsRoleOf",     "https://vocab.glossary-agent.io/isRolePlayedBy"),
+    "isroleplayedby":           ("https://vocab.glossary-agent.io/isRolePlayedBy",  "https://vocab.glossary-agent.io/playsRoleOf"),
+    "plays the role of":        ("https://vocab.glossary-agent.io/playsRoleOf",     "https://vocab.glossary-agent.io/isRolePlayedBy"),
+    "is role-played by":        ("https://vocab.glossary-agent.io/isRolePlayedBy",  "https://vocab.glossary-agent.io/playsRoleOf"),
+    "is a role of":             ("https://vocab.glossary-agent.io/playsRoleOf",     "https://vocab.glossary-agent.io/isRolePlayedBy"),
 }
 
 VALID_RELATIONSHIPS = sorted({
     "broader", "narrower", "related", "isPartOf", "hasPart",
     "exactMatch", "closeMatch", "narrowMatch", "broadMatch", "relatedMatch",
+    "playsRoleOf", "isRolePlayedBy",
     "is a type of", "includes", "is related to", "is part of",
     "exactly the same as", "is very similar to",
     "is a narrower version of", "is a broader version of", "is loosely related to",
+    "plays the role of", "is role-played by",
 })
 
 FIELD_MAP = {
@@ -66,6 +74,7 @@ FIELD_MAP = {
     "name":           "skos:prefLabel",
     "notes":          "skos:scopeNote",
     "editorial_note": "skos:editorialNote",
+    "hidden_label":   "skos:hiddenLabel",
     "owner":          "dcterms:creator",
 }
 
@@ -154,7 +163,7 @@ def update_term(
     existing = doc.get(rdf_field)
     old_value = existing.get("@value") if isinstance(existing, dict) else existing
 
-    if rdf_field in ("skos:definition", "skos:prefLabel", "skos:scopeNote", "skos:editorialNote"):
+    if rdf_field in ("skos:definition", "skos:prefLabel", "skos:scopeNote", "skos:editorialNote", "skos:hiddenLabel"):
         doc[rdf_field] = {"@language": "en", "@value": value}
     else:
         doc[rdf_field] = value
