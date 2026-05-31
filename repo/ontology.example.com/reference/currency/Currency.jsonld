@@ -1,0 +1,105 @@
+{
+  "@context": {
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "sh": "http://www.w3.org/ns/shacl#",
+    "prefLabel": "skos:prefLabel",
+    "definition": "skos:definition",
+    "altLabel": "skos:altLabel",
+    "scopeNote": "skos:scopeNote",
+    "editorialNote": "skos:editorialNote",
+    "broader": {
+      "@id": "skos:broader",
+      "@type": "@id"
+    },
+    "narrower": {
+      "@id": "skos:narrower",
+      "@type": "@id"
+    },
+    "related": {
+      "@id": "skos:related",
+      "@type": "@id"
+    },
+    "exactMatch": {
+      "@id": "skos:exactMatch",
+      "@type": "@id"
+    },
+    "closeMatch": {
+      "@id": "skos:closeMatch",
+      "@type": "@id"
+    },
+    "narrowMatch": {
+      "@id": "skos:narrowMatch",
+      "@type": "@id"
+    },
+    "broadMatch": {
+      "@id": "skos:broadMatch",
+      "@type": "@id"
+    },
+    "relatedMatch": {
+      "@id": "skos:relatedMatch",
+      "@type": "@id"
+    },
+    "isPartOf": {
+      "@id": "dcterms:isPartOf",
+      "@type": "@id"
+    },
+    "hasPart": {
+      "@id": "dcterms:hasPart",
+      "@type": "@id"
+    },
+    "created": {
+      "@id": "dcterms:created",
+      "@type": "xsd:dateTime"
+    },
+    "modified": {
+      "@id": "dcterms:modified",
+      "@type": "xsd:dateTime"
+    },
+    "creator": "dcterms:creator",
+    "inScheme": {
+      "@id": "skos:inScheme",
+      "@type": "@id"
+    },
+    "member": {
+      "@id": "skos:member",
+      "@type": "@id"
+    }
+  },
+  "@id": "https://ontology.example.com/reference/currency/Currency",
+  "@type": "skos:Concept",
+  "skos:prefLabel": {
+    "@language": "en",
+    "@value": "Currency"
+  },
+  "skos:definition": {
+    "@language": "en",
+    "@value": "A system of money in general use in a particular country or economic union, identified by an ISO 4217 alphabetic code (e.g. USD, EUR, JPY)."
+  },
+  "dcterms:created": {
+    "@type": "xsd:dateTime",
+    "@value": "2026-05-31T23:00:30Z"
+  },
+  "dcterms:modified": {
+    "@type": "xsd:dateTime",
+    "@value": "2026-05-31T23:01:11Z"
+  },
+  "skos:scopeNote": {
+    "@language": "en",
+    "@value": "ISO 4217 is the international standard for currency codes. Some currencies are supranational (e.g. EUR) and some are used across multiple jurisdictions."
+  },
+  "skos:inScheme": {
+    "@id": "https://ontology.example.com/reference/currency"
+  },
+  "skos:narrower": [
+    {
+      "@id": "https://ontology.example.com/trading/fixed-income/fx/BaseCurrency"
+    },
+    {
+      "@id": "https://ontology.example.com/trading/fixed-income/fx/QuoteCurrency"
+    }
+  ]
+}

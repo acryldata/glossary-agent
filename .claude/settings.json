@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "glossary-agent": {
+      "command": "glossary-agent",
+      "args": ["--repo", "."],
+      "env": {}
+    }
+  }
+}

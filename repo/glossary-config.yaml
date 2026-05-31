@@ -1,0 +1,12 @@
+namespaces:
+  default: https://ontology.example.com/
+  domains:
+    credit: https://ontology.example.com/credit/
+    risk/credit: https://ontology.example.com/risk/credit/
+    trading/fixed-income: https://ontology.example.com/trading/fixed-income/
+    trading/fixed-income/fx: https://ontology.example.com/trading/fixed-income/fx/
+    reference/currency: https://ontology.example.com/reference/currency/
+iri_strategy: pascal_case
+reasoner_compatible: false
+external_ontologies: []
+role: admin

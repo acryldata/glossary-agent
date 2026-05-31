@@ -1,0 +1,117 @@
+{
+  "@context": {
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "sh": "http://www.w3.org/ns/shacl#",
+    "prefLabel": "skos:prefLabel",
+    "definition": "skos:definition",
+    "altLabel": "skos:altLabel",
+    "scopeNote": "skos:scopeNote",
+    "editorialNote": "skos:editorialNote",
+    "broader": {
+      "@id": "skos:broader",
+      "@type": "@id"
+    },
+    "narrower": {
+      "@id": "skos:narrower",
+      "@type": "@id"
+    },
+    "related": {
+      "@id": "skos:related",
+      "@type": "@id"
+    },
+    "exactMatch": {
+      "@id": "skos:exactMatch",
+      "@type": "@id"
+    },
+    "closeMatch": {
+      "@id": "skos:closeMatch",
+      "@type": "@id"
+    },
+    "narrowMatch": {
+      "@id": "skos:narrowMatch",
+      "@type": "@id"
+    },
+    "broadMatch": {
+      "@id": "skos:broadMatch",
+      "@type": "@id"
+    },
+    "relatedMatch": {
+      "@id": "skos:relatedMatch",
+      "@type": "@id"
+    },
+    "isPartOf": {
+      "@id": "dcterms:isPartOf",
+      "@type": "@id"
+    },
+    "hasPart": {
+      "@id": "dcterms:hasPart",
+      "@type": "@id"
+    },
+    "created": {
+      "@id": "dcterms:created",
+      "@type": "xsd:dateTime"
+    },
+    "modified": {
+      "@id": "dcterms:modified",
+      "@type": "xsd:dateTime"
+    },
+    "creator": "dcterms:creator",
+    "inScheme": {
+      "@id": "skos:inScheme",
+      "@type": "@id"
+    },
+    "member": {
+      "@id": "skos:member",
+      "@type": "@id"
+    }
+  },
+  "@id": "https://ontology.example.com/trading/fixed-income/fx/QuoteCurrency",
+  "@type": "skos:Concept",
+  "skos:prefLabel": {
+    "@language": "en",
+    "@value": "Quote Currency"
+  },
+  "skos:definition": {
+    "@language": "en",
+    "@value": "The currency in a currency pair used to express the price of the base currency. Also referred to as the counter currency or terms currency."
+  },
+  "dcterms:created": {
+    "@type": "xsd:dateTime",
+    "@value": "2026-05-31T23:00:39Z"
+  },
+  "dcterms:modified": {
+    "@type": "xsd:dateTime",
+    "@value": "2026-05-31T23:11:28Z"
+  },
+  "skos:altLabel": [
+    {
+      "@language": "en",
+      "@value": "Counter Currency"
+    },
+    {
+      "@language": "en",
+      "@value": "Terms Currency"
+    }
+  ],
+  "skos:inScheme": {
+    "@id": "https://ontology.example.com/trading/fixed-income/fx"
+  },
+  "skos:broader": {
+    "@id": "https://ontology.example.com/reference/currency/Currency"
+  },
+  "skos:related": {
+    "@id": "https://ontology.example.com/trading/fixed-income/fx/CurrencyPair"
+  },
+  "skos:editorialNote": {
+    "@language": "en",
+    "@value": "Some FX desks refer to the quote currency as \"Sell Currency\". This is colloquial and context-dependent — the quote currency is sold by one counterparty and bought by the other. Use \"Quote Currency\" in cross-desk and system contexts."
+  },
+  "synonyms": "",
+  "skos:narrower": {
+    "@id": "https://ontology.example.com/trading/fixed-income/fx/SellCurrency"
+  }
+}

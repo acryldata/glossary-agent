@@ -1,0 +1,19 @@
+namespaces:
+  default: "https://ontology.example.com/"
+  domains:
+    credit: "https://ontology.example.com/credit/"
+    market: "https://ontology.example.com/market/"
+    operations: "https://ontology.example.com/operations/"
+
+iri_strategy: pascal_case   # pascal_case | snake_case | kebab_case
+reasoner_compatible: false  # use skos:exactMatch (false) or owl:equivalentClass (true)
+role: admin                 # CLI default: admin | governor | author
+
+# Uncomment to register external ontologies:
+# external_ontologies:
+#   - id: fibo
+#     label: "FIBO Financial Industry Business Ontology"
+#     base_iri: "https://spec.edmcouncil.org/fibo/"
+#     format: turtle
+#     source: "file://ontologies/fibo.ttl"
+#     loaded_at_startup: true

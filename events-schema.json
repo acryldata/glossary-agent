@@ -1,0 +1,378 @@
+{
+  "$defs": {
+    "RelationshipAddedEvent": {
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "operation": {
+          "const": "relate_terms",
+          "default": "relate_terms",
+          "title": "Operation",
+          "type": "string"
+        },
+        "source_iri": {
+          "title": "Source Iri",
+          "type": "string"
+        },
+        "source_name": {
+          "title": "Source Name",
+          "type": "string"
+        },
+        "target_iri": {
+          "title": "Target Iri",
+          "type": "string"
+        },
+        "target_name": {
+          "title": "Target Name",
+          "type": "string"
+        },
+        "relationship": {
+          "title": "Relationship",
+          "type": "string"
+        },
+        "predicate": {
+          "title": "Predicate",
+          "type": "string"
+        },
+        "inverse_predicate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inverse Predicate"
+        }
+      },
+      "required": [
+        "source_iri",
+        "source_name",
+        "target_iri",
+        "target_name",
+        "relationship",
+        "predicate"
+      ],
+      "title": "RelationshipAddedEvent",
+      "type": "object"
+    },
+    "RelationshipRemovedEvent": {
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "operation": {
+          "const": "remove_relationship",
+          "default": "remove_relationship",
+          "title": "Operation",
+          "type": "string"
+        },
+        "source_iri": {
+          "title": "Source Iri",
+          "type": "string"
+        },
+        "target_iri": {
+          "title": "Target Iri",
+          "type": "string"
+        },
+        "relationship": {
+          "title": "Relationship",
+          "type": "string"
+        },
+        "files_updated": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files Updated",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_iri",
+        "target_iri",
+        "relationship",
+        "files_updated"
+      ],
+      "title": "RelationshipRemovedEvent",
+      "type": "object"
+    },
+    "TermCreatedEvent": {
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "operation": {
+          "const": "create_term",
+          "default": "create_term",
+          "title": "Operation",
+          "type": "string"
+        },
+        "iri": {
+          "title": "Iri",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "namespace": {
+          "title": "Namespace",
+          "type": "string"
+        },
+        "domain": {
+          "title": "Domain",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "synonyms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Synonyms",
+          "type": "array"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner"
+        }
+      },
+      "required": [
+        "iri",
+        "name",
+        "definition",
+        "namespace",
+        "domain",
+        "file"
+      ],
+      "title": "TermCreatedEvent",
+      "type": "object"
+    },
+    "TermDeletedEvent": {
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "operation": {
+          "const": "delete_term",
+          "default": "delete_term",
+          "title": "Operation",
+          "type": "string"
+        },
+        "iri": {
+          "title": "Iri",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "files_updated": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files Updated",
+          "type": "array"
+        }
+      },
+      "required": [
+        "iri",
+        "name",
+        "files_updated"
+      ],
+      "title": "TermDeletedEvent",
+      "type": "object"
+    },
+    "TermRenamedEvent": {
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "operation": {
+          "const": "rename_term",
+          "default": "rename_term",
+          "title": "Operation",
+          "type": "string"
+        },
+        "old_iri": {
+          "title": "Old Iri",
+          "type": "string"
+        },
+        "new_iri": {
+          "title": "New Iri",
+          "type": "string"
+        },
+        "old_name": {
+          "title": "Old Name",
+          "type": "string"
+        },
+        "new_name": {
+          "title": "New Name",
+          "type": "string"
+        },
+        "files_updated": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files Updated",
+          "type": "array"
+        }
+      },
+      "required": [
+        "old_iri",
+        "new_iri",
+        "old_name",
+        "new_name",
+        "files_updated"
+      ],
+      "title": "TermRenamedEvent",
+      "type": "object"
+    },
+    "TermUpdatedEvent": {
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "operation": {
+          "const": "update_term",
+          "default": "update_term",
+          "title": "Operation",
+          "type": "string"
+        },
+        "iri": {
+          "title": "Iri",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Old Value"
+        },
+        "new_value": {
+          "title": "New Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "iri",
+        "field",
+        "old_value",
+        "new_value"
+      ],
+      "title": "TermUpdatedEvent",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "create_term": "#/$defs/TermCreatedEvent",
+      "delete_term": "#/$defs/TermDeletedEvent",
+      "relate_terms": "#/$defs/RelationshipAddedEvent",
+      "remove_relationship": "#/$defs/RelationshipRemovedEvent",
+      "rename_term": "#/$defs/TermRenamedEvent",
+      "update_term": "#/$defs/TermUpdatedEvent"
+    },
+    "propertyName": "operation"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TermCreatedEvent"
+    },
+    {
+      "$ref": "#/$defs/TermUpdatedEvent"
+    },
+    {
+      "$ref": "#/$defs/TermDeletedEvent"
+    },
+    {
+      "$ref": "#/$defs/TermRenamedEvent"
+    },
+    {
+      "$ref": "#/$defs/RelationshipAddedEvent"
+    },
+    {
+      "$ref": "#/$defs/RelationshipRemovedEvent"
+    }
+  ]
+}

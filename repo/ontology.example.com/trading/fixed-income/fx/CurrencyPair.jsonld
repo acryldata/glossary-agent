@@ -1,0 +1,108 @@
+{
+  "@context": {
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "sh": "http://www.w3.org/ns/shacl#",
+    "prefLabel": "skos:prefLabel",
+    "definition": "skos:definition",
+    "altLabel": "skos:altLabel",
+    "scopeNote": "skos:scopeNote",
+    "editorialNote": "skos:editorialNote",
+    "broader": {
+      "@id": "skos:broader",
+      "@type": "@id"
+    },
+    "narrower": {
+      "@id": "skos:narrower",
+      "@type": "@id"
+    },
+    "related": {
+      "@id": "skos:related",
+      "@type": "@id"
+    },
+    "exactMatch": {
+      "@id": "skos:exactMatch",
+      "@type": "@id"
+    },
+    "closeMatch": {
+      "@id": "skos:closeMatch",
+      "@type": "@id"
+    },
+    "narrowMatch": {
+      "@id": "skos:narrowMatch",
+      "@type": "@id"
+    },
+    "broadMatch": {
+      "@id": "skos:broadMatch",
+      "@type": "@id"
+    },
+    "relatedMatch": {
+      "@id": "skos:relatedMatch",
+      "@type": "@id"
+    },
+    "isPartOf": {
+      "@id": "dcterms:isPartOf",
+      "@type": "@id"
+    },
+    "hasPart": {
+      "@id": "dcterms:hasPart",
+      "@type": "@id"
+    },
+    "created": {
+      "@id": "dcterms:created",
+      "@type": "xsd:dateTime"
+    },
+    "modified": {
+      "@id": "dcterms:modified",
+      "@type": "xsd:dateTime"
+    },
+    "creator": "dcterms:creator",
+    "inScheme": {
+      "@id": "skos:inScheme",
+      "@type": "@id"
+    },
+    "member": {
+      "@id": "skos:member",
+      "@type": "@id"
+    }
+  },
+  "@id": "https://ontology.example.com/trading/fixed-income/fx/CurrencyPair",
+  "@type": "skos:Concept",
+  "skos:prefLabel": {
+    "@language": "en",
+    "@value": "Currency Pair"
+  },
+  "skos:definition": {
+    "@language": "en",
+    "@value": "A price quotation expressing the exchange rate between two currencies, where one currency is bought or sold in exchange for the other. Conventionally expressed as BASE/QUOTE (e.g. EUR/USD)."
+  },
+  "dcterms:created": {
+    "@type": "xsd:dateTime",
+    "@value": "2026-05-31T23:00:34Z"
+  },
+  "dcterms:modified": {
+    "@type": "xsd:dateTime",
+    "@value": "2026-05-31T23:01:22Z"
+  },
+  "skos:scopeNote": {
+    "@language": "en",
+    "@value": "The base currency is the currency being bought or sold; the quote currency is the currency used to settle the transaction. Market convention determines which currency is base vs. quote for major pairs."
+  },
+  "skos:inScheme": {
+    "@id": "https://ontology.example.com/trading/fixed-income/fx"
+  },
+  "skos:related": [
+    {
+      "@id": "https://ontology.example.com/trading/fixed-income/fx/BaseCurrency"
+    },
+    {
+      "@id": "https://ontology.example.com/trading/fixed-income/fx/QuoteCurrency"
+    },
+    {
+      "@id": "https://ontology.example.com/trading/fixed-income/fx/SpotRate"
+    }
+  ]
+}
