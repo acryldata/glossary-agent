@@ -64,7 +64,7 @@ def now_iso() -> str:
 
 
 def name_to_iri(name: str, namespace: str, strategy: str) -> str:
-    words = re.split(r"[\s_\-]+", name.strip())
+    words = re.split(r"[^a-zA-Z0-9]+", name.strip())
     words = [w for w in words if w]
     if strategy == "pascal_case":
         slug = "".join(w.capitalize() for w in words)
