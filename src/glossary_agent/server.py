@@ -35,7 +35,11 @@ mcp = FastMCP(
         "and ask which one to work on (or whether to create a new branch). "
         "Then call set_branch(name) with their answer before retrying the original operation. "
         "When the user wants to submit or share their work, call push_branch then open_pr. "
-        "Generate the PR title and body from the conversation — summarize what terms were added or changed and why."
+        "Generate the PR title and body from the conversation — summarize what terms were added or changed and why. "
+        "When merge_main returns conflicts, walk through each conflicted term one at a time: "
+        "call get_conflict to see both versions, present them clearly to the user without showing raw IRIs or Turtle syntax, "
+        "ask which version to keep (or if they want to write something new), then call resolve_conflict with their answer. "
+        "After all conflicts are resolved call finish_merge, then reload_graph."
     ),
 )
 
@@ -167,6 +171,174 @@ def open_pr(title: str, body: str, base: str = "main") -> str:
         return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
     from .gitops import open_pr as _open_pr
     return json.dumps(_open_pr(repo_path, title, body, base))
+
+
+# ── Conflict resolution (git mode) ────────────────────────────────────────────
+
+@mcp.tool()
+def merge_main(base: str = "main") -> str:
+    """
+    Merge the latest changes from main (or another base branch) into the working branch.
+
+    If conflicts exist, returns the list of affected term names.
+    Walk through them with get_conflict and resolve_conflict, then call finish_merge.
+
+    base: Branch to merge from (default: main).
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import merge_from, conflicted_files
+    from .conflicts import describe_conflict
+    result = merge_from(repo_path, base)
+    if result.get("status") != "conflicts":
+        return json.dumps(result)
+    # Enrich with term names for the LLM to present
+    terms = []
+    for rel_path in result["conflicted_files"]:
+        info = describe_conflict(repo_path / rel_path)
+        terms.append(info.get("term", rel_path))
+    result["conflicted_terms"] = terms
+    result["message"] = (
+        f"Merge from '{base}' has {result['count']} conflict(s): "
+        + ", ".join(f"'{t}'" for t in terms)
+        + ". Use get_conflict for each term, then resolve_conflict, then finish_merge."
+    )
+    return json.dumps(result)
+
+
+@mcp.tool()
+def list_conflicts() -> str:
+    """
+    List all terms with unresolved merge conflicts, with a summary of what's conflicting.
+
+    Use this after merge_main returns conflicts. For full detail on one term, call get_conflict.
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import conflicted_files
+    from .conflicts import describe_conflict
+    files = conflicted_files(repo_path)
+    if not files:
+        return json.dumps({"status": "none", "message": "No conflicts — all clear."})
+    summaries = []
+    for rel in files:
+        info = describe_conflict(repo_path / rel)
+        fields = [c["field"] for c in info.get("conflicts", [])]
+        summaries.append({
+            "term": info.get("term", rel),
+            "iri": info.get("iri"),
+            "conflicting_fields": fields,
+        })
+    return json.dumps({"status": "conflicts", "count": len(summaries), "terms": summaries})
+
+
+@mcp.tool()
+def get_conflict(iri: str) -> str:
+    """
+    Show both versions of a conflicted term side by side in plain English.
+
+    Present each conflicting field to the user and ask which version to keep,
+    or whether they'd like to write a new value. Then call resolve_conflict.
+
+    iri: Full IRI or term name.
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .writer import iri_to_path
+    from .conflicts import describe_conflict, is_conflicted
+    from .gitops import conflicted_files
+    # Resolve term name to file path
+    rel_files = conflicted_files(repo_path)
+    file_path: Path | None = None
+    for rel in rel_files:
+        info = describe_conflict(repo_path / rel)
+        if (info.get("term", "").lower() == iri.lower()
+                or info.get("iri", "") == iri
+                or rel.lower().endswith(iri.lower() + ".ttl")):
+            file_path = repo_path / rel
+            break
+    if file_path is None:
+        return json.dumps({"status": "not_found", "message": f"No conflict found for '{iri}'."})
+    return json.dumps(describe_conflict(file_path))
+
+
+@mcp.tool()
+def resolve_conflict(iri: str, choice: str) -> str:
+    """
+    Resolve the merge conflict for a term.
+
+    iri: Full IRI or term name.
+    choice:
+      "ours"   — keep your branch's version of the whole term
+      "theirs" — take the incoming version (from the merged branch)
+      A JSON object for field-by-field resolution, e.g.:
+        {"definition": "ours", "notes": "theirs", "owner": "jane@firm.com"}
+      Valid field names: definition, name, notes, editorial_note, hidden_label, owner,
+        and relationship labels like "broader (is a type of)", "related to", etc.
+      Custom text values replace that field entirely — use for a new definition
+      that combines or improves on both versions.
+
+    After resolving all conflicts, call finish_merge.
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import conflicted_files, stage_file
+    from .conflicts import describe_conflict, resolve
+    rel_files = conflicted_files(repo_path)
+    file_path: Path | None = None
+    rel_path: str | None = None
+    for rel in rel_files:
+        info = describe_conflict(repo_path / rel)
+        if (info.get("term", "").lower() == iri.lower()
+                or info.get("iri", "") == iri
+                or rel.lower().endswith(iri.lower() + ".ttl")):
+            file_path = repo_path / rel
+            rel_path = rel
+            break
+    if file_path is None:
+        return json.dumps({"status": "not_found", "message": f"No conflict found for '{iri}'."})
+    resolved_iri = resolve(file_path, choice, repo_path)
+    stage_file(repo_path, rel_path)
+    remaining = conflicted_files(repo_path)
+    return json.dumps({
+        "status": "resolved",
+        "term": iri,
+        "iri": resolved_iri,
+        "remaining_conflicts": len(remaining),
+        "message": (
+            f"Resolved. {len(remaining)} conflict(s) remaining."
+            if remaining else
+            "All conflicts resolved — call finish_merge to complete."
+        ),
+    })
+
+
+@mcp.tool()
+def finish_merge() -> str:
+    """
+    Complete the merge commit after all conflicts have been resolved.
+
+    Then call reload_graph so the in-memory glossary reflects the merged state.
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import finish_merge as _finish
+    return json.dumps(_finish(repo_path))
+
+
+@mcp.tool()
+def abort_merge() -> str:
+    """Abort the current merge and return the branch to its pre-merge state."""
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import abort_merge as _abort
+    return json.dumps(_abort(repo_path))
 
 
 # ── Term operations ───────────────────────────────────────────────────────────

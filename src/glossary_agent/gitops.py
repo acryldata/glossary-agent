@@ -134,6 +134,57 @@ def push_branch(repo_path: Path) -> dict:
     return {"status": "pushed", "branch": branch, "url": f"{base_url}/tree/{branch}"}
 
 
+def merge_from(repo_path: Path, base: str = "main") -> dict:
+    """Merge base into the established branch. Returns conflict info if needed."""
+    branch = get_established_branch(repo_path)
+    if not branch:
+        return {"status": "error", "message": "No established branch."}
+    result = _git(repo_path, "merge", base, "--no-edit", check=False)
+    if result.returncode == 0:
+        return {"status": "merged", "branch": branch, "base": base}
+    conflicted = conflicted_files(repo_path)
+    if conflicted:
+        return {
+            "status": "conflicts",
+            "branch": branch,
+            "base": base,
+            "conflicted_files": conflicted,
+            "count": len(conflicted),
+        }
+    return {"status": "error", "message": result.stderr.strip()}
+
+
+def conflicted_files(repo_path: Path) -> list[str]:
+    """Return repo-relative paths of files with unresolved conflict markers."""
+    result = _git(repo_path, "diff", "--name-only", "--diff-filter=U", check=False)
+    return [f.strip() for f in result.stdout.splitlines() if f.strip()]
+
+
+def abort_merge(repo_path: Path) -> dict:
+    _git(repo_path, "merge", "--abort", check=False)
+    return {"status": "aborted", "message": "Merge aborted — branch is back to its pre-merge state."}
+
+
+def stage_file(repo_path: Path, rel_path: str) -> None:
+    _git(repo_path, "add", rel_path)
+
+
+def finish_merge(repo_path: Path) -> dict:
+    """Complete the merge commit once all conflicts are resolved."""
+    remaining = conflicted_files(repo_path)
+    if remaining:
+        return {
+            "status": "error",
+            "message": f"{len(remaining)} conflict(s) still unresolved: {remaining}",
+        }
+    result = _git(repo_path, "commit", "--no-edit", check=False)
+    if result.returncode != 0 and "nothing to commit" in result.stdout + result.stderr:
+        return {"status": "merged", "message": "Merge complete (fast-forward — no commit needed). Call reload_graph to sync."}
+    if result.returncode != 0:
+        return {"status": "error", "message": result.stderr.strip()}
+    return {"status": "merged", "message": "Merge complete. Call reload_graph to sync the in-memory graph."}
+
+
 def open_pr(repo_path: Path, title: str, body: str, base: str = "main") -> dict:
     """Create a PR via the gh CLI. Returns PR URL and number."""
     branch = get_established_branch(repo_path)
