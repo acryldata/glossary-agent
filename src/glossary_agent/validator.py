@@ -33,7 +33,7 @@ def run_skosify(graph: Graph) -> list[str]:
                 issues.append(_translate_skosify(line))
     except ImportError:
         logger.debug("skosify not installed — skipping SKOS integrity checks")
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         logger.warning("Skosify error: %s", e)
     return issues
 
