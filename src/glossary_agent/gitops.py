@@ -197,4 +197,8 @@ def open_pr(repo_path: Path, title: str, body: str, base: str = "main") -> dict:
     if result.returncode != 0:
         return {"status": "error", "message": result.stderr.strip()}
     pr_url = result.stdout.strip()
-    return {"status": "opened", "url": pr_url}
+    # Return to base branch and clear the working branch state
+    _git(repo_path, "checkout", base, check=False)
+    state_file = repo_path / STATE_FILE
+    state_file.unlink(missing_ok=True)
+    return {"status": "opened", "url": pr_url, "returned_to": base}
