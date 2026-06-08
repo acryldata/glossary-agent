@@ -191,6 +191,29 @@ def finish_merge(repo_path: Path) -> dict:
     return {"status": "merged", "message": "Merge complete. Call reload_graph to sync the in-memory graph."}
 
 
+def find_conflicting_files(repo_path: Path, branch: str, base: str = "origin/main") -> list[str]:
+    """Files changed on both branch and base since their common ancestor — these will conflict on merge."""
+    _git(repo_path, "fetch", "origin", check=False)
+    merge_base = _git(repo_path, "merge-base", branch, base, check=False).stdout.strip()
+    if not merge_base:
+        return []
+    ours = set(_git(repo_path, "diff", "--name-only", merge_base, branch, check=False).stdout.splitlines())
+    theirs = set(_git(repo_path, "diff", "--name-only", merge_base, base, check=False).stdout.splitlines())
+    return sorted(f for f in ours & theirs if f.endswith(".ttl"))
+
+
+def get_open_prs(repo_path: Path) -> list[dict]:
+    """Return open PRs with number, url, title, and headRefName."""
+    import json as _json
+    result = subprocess.run(
+        ["gh", "pr", "list", "--state", "open", "--json", "number,url,title,headRefName"],
+        capture_output=True, text=True, cwd=str(repo_path),
+    )
+    if result.returncode != 0 or not result.stdout.strip():
+        return []
+    return _json.loads(result.stdout)
+
+
 def file_at_ref(repo_path: Path, ref: str, rel_path: str) -> str | None:
     """Return file contents at a git ref, or None if the file doesn't exist there."""
     result = _git(repo_path, "show", f"{ref}:{rel_path}", check=False)
@@ -215,8 +238,24 @@ def open_pr(repo_path: Path, title: str, body: str, base: str = "main") -> dict:
     if result.returncode != 0:
         return {"status": "error", "message": result.stderr.strip()}
     pr_url = result.stdout.strip()
+
+    # Check for conflicts before leaving the branch
+    conflicting = find_conflicting_files(repo_path, branch, f"origin/{base}")
+
     # Return to base branch and clear the working branch state
     _git(repo_path, "checkout", base, check=False)
     state_file = repo_path / STATE_FILE
     state_file.unlink(missing_ok=True)
-    return {"status": "opened", "url": pr_url, "returned_to": base}
+
+    out: dict = {"status": "opened", "url": pr_url, "returned_to": base}
+    if conflicting:
+        terms = [Path(f).stem for f in conflicting]
+        out["conflicts"] = conflicting
+        out["conflicting_terms"] = terms
+        out["conflict_message"] = (
+            f"PR has {len(terms)} conflict(s) with {base}: "
+            + ", ".join(f"'{t}'" for t in terms)
+            + f". Call set_branch('{branch}') to return to your branch, "
+            "then get_conflict for each term to resolve."
+        )
+    return out

@@ -182,6 +182,54 @@ def open_pr(title: str, body: str, base: str = "main") -> str:
 # ── Conflict resolution (git mode) ────────────────────────────────────────────
 
 @mcp.tool()
+def check_pr_conflicts() -> str:
+    """
+    Check open PRs for conflicts with main.
+
+    Works from any branch — if you're back on main after submitting a PR,
+    this will find the open PR and report which terms conflict.
+    Call set_branch to return to the feature branch, then use get_conflict
+    and resolve_conflict to fix each one.
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import find_conflicting_files, get_open_prs, get_established_branch, head_branch
+
+    # Determine which branch to check
+    branch = get_established_branch(repo_path) or head_branch(repo_path)
+    prs_to_check: list[dict] = []
+
+    if branch in (None, "main", "master"):
+        prs_to_check = get_open_prs(repo_path)
+        if not prs_to_check:
+            return json.dumps({"status": "no_open_prs", "message": "No open PRs found."})
+    else:
+        prs_to_check = [{"headRefName": branch, "url": None, "number": None, "title": None}]
+
+    results = []
+    for pr in prs_to_check:
+        pr_branch = pr["headRefName"]
+        conflicting = find_conflicting_files(repo_path, pr_branch)
+        if conflicting:
+            terms = [Path(f).stem for f in conflicting]
+            results.append({
+                "pr": pr.get("number"),
+                "url": pr.get("url"),
+                "branch": pr_branch,
+                "conflicting_terms": terms,
+                "message": (
+                    f"PR #{pr.get('number')} (branch '{pr_branch}') has {len(terms)} conflict(s): "
+                    + ", ".join(f"'{t}'" for t in terms)
+                    + f". Call set_branch('{pr_branch}') then get_conflict for each term."
+                ),
+            })
+
+    if not results:
+        return json.dumps({"status": "no_conflicts", "message": "No conflicts found in any open PRs."})
+    return json.dumps({"status": "conflicts", "prs": results})
+
+@mcp.tool()
 def get_conflict(iri: str) -> str:
     """
     Show both versions of a conflicted term — your branch vs main — in plain English.
