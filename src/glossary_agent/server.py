@@ -217,8 +217,13 @@ def list_conflicts() -> str:
     repo_path, _, config = _state()
     if config.event_backend != "git":
         return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
-    from .gitops import conflicted_files
+    from .gitops import conflicted_files, merge_in_progress
     from .conflicts import describe_conflict
+    if not merge_in_progress(repo_path):
+        return json.dumps({
+            "status": "no_merge",
+            "message": "No merge is in progress. Call merge_main first to bring the branch up to date, then list_conflicts if needed.",
+        })
     files = conflicted_files(repo_path)
     if not files:
         return json.dumps({"status": "none", "message": "No conflicts — all clear."})

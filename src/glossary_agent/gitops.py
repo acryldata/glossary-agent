@@ -134,12 +134,17 @@ def push_branch(repo_path: Path) -> dict:
     return {"status": "pushed", "branch": branch, "url": f"{base_url}/tree/{branch}"}
 
 
+def merge_in_progress(repo_path: Path) -> bool:
+    return (repo_path / ".git" / "MERGE_HEAD").exists()
+
+
 def merge_from(repo_path: Path, base: str = "main") -> dict:
-    """Merge base into the established branch. Returns conflict info if needed."""
+    """Fetch origin and merge base into the established branch. Returns conflict info if needed."""
     branch = get_established_branch(repo_path)
     if not branch:
         return {"status": "error", "message": "No established branch."}
-    result = _git(repo_path, "merge", base, "--no-edit", check=False)
+    _git(repo_path, "fetch", "origin", check=False)
+    result = _git(repo_path, "merge", f"origin/{base}", "--no-edit", check=False)
     if result.returncode == 0:
         return {"status": "merged", "branch": branch, "base": base}
     conflicted = conflicted_files(repo_path)
@@ -155,7 +160,8 @@ def merge_from(repo_path: Path, base: str = "main") -> dict:
 
 
 def conflicted_files(repo_path: Path) -> list[str]:
-    """Return repo-relative paths of files with unresolved conflict markers."""
+    """Return repo-relative paths of files with unresolved conflict markers.
+    Only meaningful during an active merge (MERGE_HEAD exists)."""
     result = _git(repo_path, "diff", "--name-only", "--diff-filter=U", check=False)
     return [f.strip() for f in result.stdout.splitlines() if f.strip()]
 
