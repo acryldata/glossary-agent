@@ -85,6 +85,73 @@ def _subject_iri(g: Graph) -> str | None:
     return None
 
 
+def describe_versions(ours_turtle: str, theirs_turtle: str) -> dict:
+    """
+    Compare two Turtle strings (our branch vs main) and return plain-English differences.
+
+    Returns:
+      {"status": "conflict", "term": str, "iri": str,
+       "conflicts": [{"field": str, "yours": str | None, "theirs": str | None}]}
+    """
+    ours_g = _parse_turtle(ours_turtle)
+    theirs_g = _parse_turtle(theirs_turtle)
+
+    only_ours = set(ours_g) - set(theirs_g)
+    only_theirs = set(theirs_g) - set(ours_g)
+
+    by_pred: dict[str, dict] = {}
+    for _, p, o in only_ours:
+        if str(p) in _AUTO_RESOLVE:
+            continue
+        label = _pred_label(p)
+        by_pred.setdefault(label, {})["yours"] = str(o)
+    for _, p, o in only_theirs:
+        if str(p) in _AUTO_RESOLVE:
+            continue
+        label = _pred_label(p)
+        by_pred.setdefault(label, {})["theirs"] = str(o)
+
+    iri = _subject_iri(ours_g) or _subject_iri(theirs_g) or ""
+    term_name = next(
+        (str(o) for _, p, o in ours_g.triples((None, SKOS.prefLabel, None))),
+        iri.rsplit("/", 1)[-1],
+    )
+
+    return {
+        "status": "conflict",
+        "term": term_name,
+        "iri": iri,
+        "conflicts": [{"field": k, **v} for k, v in by_pred.items()],
+    }
+
+
+def resolve_versions(ours_turtle: str, theirs_turtle: str, choice: str) -> Graph:
+    """
+    Resolve two Turtle versions using the given choice.
+
+    choice: "ours", "theirs", or JSON dict {"field": "ours"|"theirs"|"custom text"}
+    Returns a resolved Graph with dcterms:modified set to now.
+    """
+    ours_g = _parse_turtle(ours_turtle)
+    theirs_g = _parse_turtle(theirs_turtle)
+
+    if choice == "ours":
+        result_g = ours_g
+    elif choice == "theirs":
+        result_g = theirs_g
+    else:
+        field_choices: dict[str, str] = json.loads(choice)
+        result_g = _merge_field_choices(ours_g, theirs_g, field_choices)
+
+    iri_str = _subject_iri(result_g)
+    if iri_str:
+        subj = URIRef(iri_str)
+        result_g.remove((subj, DCTERMS.modified, None))
+        result_g.add((subj, DCTERMS.modified, Literal(now_iso(), datatype=XSD.dateTime)))
+
+    return result_g
+
+
 def is_conflicted(file_path: Path) -> bool:
     try:
         return "<<<<<<<" in file_path.read_text(encoding="utf-8")

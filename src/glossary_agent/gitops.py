@@ -191,6 +191,18 @@ def finish_merge(repo_path: Path) -> dict:
     return {"status": "merged", "message": "Merge complete. Call reload_graph to sync the in-memory graph."}
 
 
+def file_at_ref(repo_path: Path, ref: str, rel_path: str) -> str | None:
+    """Return file contents at a git ref, or None if the file doesn't exist there."""
+    result = _git(repo_path, "show", f"{ref}:{rel_path}", check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def commit_conflict_resolution(repo_path: Path, rel_path: str, term_name: str) -> None:
+    """Stage and commit a resolved conflict file as a regular commit."""
+    _git(repo_path, "add", rel_path)
+    _git(repo_path, "commit", "-m", f"Resolve conflict: {term_name}")
+
+
 def open_pr(repo_path: Path, title: str, body: str, base: str = "main") -> dict:
     """Create a PR via the gh CLI. Returns PR URL and number."""
     branch = get_established_branch(repo_path)
