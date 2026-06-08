@@ -416,4 +416,12 @@ def _resolve_iri(graph: GlossaryGraph, iri_or_name: str) -> str | dict:
         return matches[0]["iri"]
     if len(matches) > 1:
         return {"status": "ambiguous", "message": f"Multiple terms match '{iri_or_name}'. Use the full IRI.", "matches": matches}
+    # Fallback: match by the IRI's local name (handles PascalCase file stems like "BasisPoint")
+    query = iri_or_name.lower().replace(" ", "").replace("-", "").replace("_", "")
+    from rdflib.namespace import RDF, SKOS as _SKOS
+    from rdflib import URIRef as _URIRef
+    for subject in graph.local.subjects(RDF.type, _SKOS.Concept):
+        local = str(subject).rsplit("/", 1)[-1].lower().replace("-", "").replace("_", "")
+        if local == query:
+            return str(subject)
     return {"status": "error", "message": f"Term not found: '{iri_or_name}'"}

@@ -253,9 +253,8 @@ def open_pr(repo_path: Path, title: str, body: str, base: str = "main") -> dict:
         out["conflicts"] = conflicting
         out["conflicting_terms"] = terms
         out["conflict_message"] = (
-            f"PR has {len(terms)} conflict(s) with {base}: "
+            f"{len(terms)} term(s) have conflicting versions: "
             + ", ".join(f"'{t}'" for t in terms)
-            + f". Call set_branch('{branch}') to return to your branch, "
-            "then get_conflict for each term to resolve."
+            + ". Use get_conflict for each term to see the differences."
         )
     return out

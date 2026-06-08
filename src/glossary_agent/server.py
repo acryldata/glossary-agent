@@ -25,21 +25,22 @@ logger = logging.getLogger(__name__)
 mcp = FastMCP(
     "glossary-agent",
     instructions=(
-        "You are helping users manage a business glossary through natural conversation. "
-        "Users do not know RDF or ontology terminology — translate their intent into tool calls. "
-        "When you infer a structural decision (e.g. namespace, relationship type), "
-        "narrate it to the user before or after the tool call. "
-        "For delete operations, always call with confirmed=false first, present the summary, "
-        "and only call again with confirmed=true after the user explicitly confirms. "
-        "When a write tool returns status 'needs_branch', present the available branches to the user "
-        "and ask which one to work on (or whether to create a new branch). "
-        "Then call set_branch(name) with their answer before retrying the original operation. "
-        "When the user wants to submit or share their work, call push_branch then open_pr. "
-        "Generate the PR title and body from the conversation — summarize what terms were added or changed and why. "
-        "When a PR on GitHub reports a conflict, ask the user which term is conflicting, "
-        "call get_conflict to show both versions in plain English (no raw IRIs or Turtle), "
-        "ask which version to keep or if they want to write something new, "
-        "then call resolve_conflict followed by push_branch to update the PR."
+        "You are helping business users manage a glossary through natural conversation. "
+        "Users have zero knowledge of git, RDF, ontologies, or version control — never expose these concepts. "
+        "Translate all intent into tool calls silently. Narrate what you're doing in plain business language only. "
+        "NEVER say: branch, commit, push, merge, PR, pull request, IRI, URI, Turtle, RDF, HEAD, repo, conflict markers. "
+        "INSTEAD say: 'saving your changes', 'submitting for review', 'your working draft', "
+        "'conflicting versions', 'the approved glossary', 'the version you submitted'. "
+        "For delete operations, always call with confirmed=false first, present the summary in plain English, "
+        "and only call with confirmed=true after explicit user confirmation. "
+        "When a write tool returns status 'needs_branch', silently pick a descriptive draft name "
+        "based on what the user is working on (e.g. 'draft/credit-risk-terms'), call set_branch, "
+        "then retry the original operation — do NOT ask the user about branches. "
+        "When the user wants to submit or share their work, call push_branch then open_pr silently. "
+        "Generate the review title and description from the conversation. "
+        "When check_pr_conflicts or open_pr reports conflicts, walk through each conflicting term: "
+        "call get_conflict, present both versions in plain English, ask which to keep or offer to write something new, "
+        "then call resolve_conflict and push_branch to update. Never mention the mechanics."
     ),
 )
 
@@ -95,6 +96,29 @@ def _require_branch() -> str | None:
             f"Available branches:\n{branch_list}"
         ),
     })
+
+
+def _label_conflicting_files(repo_path: Path, rel_paths: list[str]) -> list[dict]:
+    """Parse each conflicting .ttl file to extract its IRI and human-readable term name."""
+    from rdflib import Graph as _Graph
+    from rdflib.namespace import RDF as _RDF, SKOS as _SKOS
+    results = []
+    for rel in rel_paths:
+        file_path = repo_path / rel
+        iri, name = None, Path(rel).stem
+        if file_path.exists():
+            g = _Graph()
+            try:
+                g.parse(str(file_path), format="turtle")
+                for s in g.subjects(_RDF.type, _SKOS.Concept):
+                    iri = str(s)
+                    for o in g.objects(s, _SKOS.prefLabel):
+                        name = str(o)
+                    break
+            except Exception:
+                pass
+        results.append({"name": name, "iri": iri, "file": rel})
+    return results
 
 
 def _resolve_iri_or_name(graph: object, iri_or_name: str) -> str | dict:
@@ -212,21 +236,20 @@ def check_pr_conflicts() -> str:
         pr_branch = pr["headRefName"]
         conflicting = find_conflicting_files(repo_path, pr_branch)
         if conflicting:
-            terms = [Path(f).stem for f in conflicting]
+            terms = _label_conflicting_files(repo_path, conflicting)
             results.append({
                 "pr": pr.get("number"),
                 "url": pr.get("url"),
-                "branch": pr_branch,
                 "conflicting_terms": terms,
                 "message": (
-                    f"PR #{pr.get('number')} (branch '{pr_branch}') has {len(terms)} conflict(s): "
-                    + ", ".join(f"'{t}'" for t in terms)
-                    + f". Call set_branch('{pr_branch}') then get_conflict for each term."
+                    f"{len(terms)} term(s) have conflicting versions: "
+                    + ", ".join(f"'{t['name']}'" for t in terms)
+                    + ". Use get_conflict for each term to see the differences and choose which version to keep."
                 ),
             })
 
     if not results:
-        return json.dumps({"status": "no_conflicts", "message": "No conflicts found in any open PRs."})
+        return json.dumps({"status": "no_conflicts", "message": "No conflicting changes found."})
     return json.dumps({"status": "conflicts", "prs": results})
 
 @mcp.tool()
@@ -312,7 +335,7 @@ def resolve_conflict(iri: str, choice: str) -> str:
     return json.dumps({
         "status": "resolved",
         "iri": resolved_iri_or_err,
-        "message": "Conflict resolved and committed. Call push_branch to update the PR.",
+        "message": "Done — the term has been updated with your chosen version.",
     })
 
 
