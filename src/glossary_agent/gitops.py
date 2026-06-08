@@ -126,7 +126,9 @@ def push_branch(repo_path: Path) -> dict:
     branch = get_established_branch(repo_path)
     if not branch:
         return {"status": "error", "message": "No established branch to push."}
-    _git(repo_path, "push", "-u", "origin", branch)
+    result = _git(repo_path, "push", "-u", "origin", branch, check=False)
+    if result.returncode != 0:
+        return {"status": "error", "message": result.stderr.strip() or result.stdout.strip()}
     remote = _git(repo_path, "remote", "get-url", "origin").stdout.strip()
     base_url = remote.removesuffix(".git")
     return {"status": "pushed", "branch": branch, "url": f"{base_url}/tree/{branch}"}
