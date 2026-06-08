@@ -1,8 +1,8 @@
 """Git operations for glossary-agent write tracking.
 
 This module is intentionally domain-agnostic — it knows nothing about glossary
-terms, events, or JSON-LD. It can be extracted and reused for any file-based
-management tool that wants per-operation git commits.
+terms, events, or ontology formats. It can be extracted and reused for any
+file-based management tool that wants per-operation git commits.
 """
 from __future__ import annotations
 

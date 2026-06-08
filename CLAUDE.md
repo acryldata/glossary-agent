@@ -7,7 +7,7 @@
 
 ## Project Purpose
 
-Allows subject matter experts (SMEs) — business analysts with zero RDF literacy — to create and manage a business glossary through natural conversation. The glossary is stored as JSON-LD files on the filesystem, conformant to the DataHub RDF Specification v2.0, ready for direct ingestion into DataHub as GlossaryTerms and GlossaryNodes.
+Allows subject matter experts (SMEs) — business analysts with zero RDF literacy — to create and manage a business glossary through natural conversation. The glossary is stored as Turtle (`.ttl`) files on the filesystem, conformant to the DataHub RDF Specification v2.0, ready for direct ingestion into DataHub as GlossaryTerms and GlossaryNodes.
 
 ---
 
@@ -37,7 +37,7 @@ MCP Server  (src/glossary_agent/server.py)
 Core Library  (src/glossary_agent/graph.py, writer.py, validator.py)
     │  reads/writes
     ▼
-Filesystem  (JSON-LD files, one per term/category)
+Filesystem  (Turtle .ttl files, one per term/category)
 ```
 
 The core library is independently importable (no MCP dependency). The MCP server is a thin wrapper.
@@ -61,7 +61,7 @@ The server exposes these tools. The host LLM decides which to call based on user
 
 | Tool | Parameters | Notes |
 |---|---|---|
-| `create_term` | `name`, `definition`, `domain?`, `synonyms?`, `notes?`, `owner?` | Creates term, infers IRI, writes JSON-LD |
+| `create_term` | `name`, `definition`, `domain?`, `synonyms?`, `notes?`, `owner?` | Creates term, infers IRI, writes Turtle (.ttl) file |
 | `update_term` | `iri`, `field`, `value` | Updates a single field; rewrites file |
 | `delete_term` | `iri`, `confirmed` | `confirmed=false` returns a summary for the LLM to present; `confirmed=true` deletes |
 | `get_term` | `iri` | Returns term data |
@@ -92,6 +92,15 @@ The server exposes these tools. The host LLM decides which to call based on user
 | `add_namespace` | `domain`, `iri_prefix` | Adds a namespace entry to glossary-config.yaml |
 | `list_external_ontologies` | — | Returns registered external ontologies |
 | `add_external_ontology` | `id`, `label`, `base_iri`, `source` | Registers and loads an external ontology |
+
+### Git Workflow (when `event_backend: git`)
+
+| Tool | Parameters | Notes |
+|---|---|---|
+| `set_branch` | `name` | Check out or create a working branch; required before any write |
+| `get_branch` | — | Current established branch and HEAD state |
+| `push_branch` | — | Push established branch to origin |
+| `open_pr` | `title`, `body`, `base?` | Create a PR via `gh` CLI; requires push first |
 
 ---
 
@@ -179,7 +188,7 @@ IRI maps directly to a file path rooted at the repo root:
 
 ```
 IRI:  https://ontology.firm.com/credit/risk/CounterpartyRisk
-File: ontology.firm.com/credit/risk/CounterpartyRisk.jsonld
+File: ontology.firm.com/credit/risk/CounterpartyRisk.ttl
 ```
 
 The full authority (hostname) is the first directory level.
@@ -203,48 +212,25 @@ When a term is created without a specified namespace, infer from the active doma
 
 ## File Format
 
-### Term File (JSON-LD)
+### Term File (Turtle)
 
-```jsonld
-{
-  "@context": {
-    "skos": "http://www.w3.org/2004/02/skos/core#",
-    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
-    "dcterms": "http://purl.org/dc/terms/",
-    "owl": "http://www.w3.org/2002/07/owl#",
-    "xsd": "http://www.w3.org/2001/XMLSchema#"
-  },
-  "@id": "https://ontology.firm.com/credit/risk/CounterpartyRisk",
-  "@type": "skos:Concept",
-  "skos:prefLabel": { "@language": "en", "@value": "Counterparty Risk" },
-  "skos:definition": {
-    "@language": "en",
-    "@value": "The risk that a counterparty defaults before fulfilling its contractual obligations."
-  },
-  "skos:altLabel": [
-    { "@language": "en", "@value": "Counterparty Default Risk" }
-  ],
-  "skos:broader": { "@id": "https://ontology.firm.com/credit/CreditRisk" },
-  "skos:inScheme": { "@id": "https://ontology.firm.com/credit/" },
-  "dcterms:created": { "@type": "xsd:dateTime", "@value": "2025-06-01T10:00:00Z" },
-  "dcterms:modified": { "@type": "xsd:dateTime", "@value": "2025-06-01T10:00:00Z" },
-  "dcterms:creator": "jane.smith@firm.com"
-}
-```
+Each term is one `.ttl` file. RDFLib serializes the subject's subgraph directly — no hand-crafted encoding.
 
-### Category File (GlossaryNode)
+```turtle
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-```jsonld
-{
-  "@context": { "...": "..." },
-  "@id": "https://ontology.firm.com/credit/risk",
-  "@type": "skos:Collection",
-  "skos:prefLabel": { "@language": "en", "@value": "Credit Risk Terms" },
-  "skos:member": [
-    { "@id": "https://ontology.firm.com/credit/risk/CounterpartyRisk" },
-    { "@id": "https://ontology.firm.com/credit/risk/SettlementRisk" }
-  ]
-}
+<https://ontology.firm.com/credit/risk/CounterpartyRisk>
+    a skos:Concept ;
+    skos:prefLabel "Counterparty Risk"@en ;
+    skos:definition "The risk that a counterparty defaults before fulfilling its contractual obligations."@en ;
+    skos:altLabel "Counterparty Default Risk"@en ;
+    skos:broader <https://ontology.firm.com/credit/CreditRisk> ;
+    skos:inScheme <https://ontology.firm.com/credit/> ;
+    dcterms:created "2025-06-01T10:00:00Z"^^xsd:dateTime ;
+    dcterms:modified "2025-06-01T10:00:00Z"^^xsd:dateTime ;
+    dcterms:creator "jane.smith@firm.com" .
 ```
 
 ### Directory Structure
@@ -254,15 +240,12 @@ repo-root/
 ├── glossary-config.yaml
 ├── ontology.firm.com/
 │   ├── credit/
-│   │   ├── credit.jsonld          # "Credit" GlossaryNode
-│   │   ├── CreditRisk.jsonld
+│   │   ├── CreditRisk.ttl
 │   │   └── risk/
-│   │       ├── risk.jsonld        # "Credit Risk" GlossaryNode
-│   │       ├── CounterpartyRisk.jsonld
-│   │       └── SettlementRisk.jsonld
+│   │       ├── CounterpartyRisk.ttl
+│   │       └── SettlementRisk.ttl
 │   └── market/
-│       ├── market.jsonld
-│       └── MarketRisk.jsonld
+│       └── MarketRisk.ttl
 └── ontologies/                    # External ontologies (not committed unless local)
     ├── fibo.ttl
     └── firmwide/
@@ -270,9 +253,9 @@ repo-root/
 
 ### Write Protocol
 
-1. Mutate in-memory graph.
+1. Mutate in-memory RDFLib graph directly.
 2. Identify all affected IRIs.
-3. For each affected IRI, serialize its subgraph to JSON-LD.
+3. For each affected IRI, serialize its subgraph to Turtle via RDFLib.
 4. Write atomically: write to `.tmp`, then rename.
 5. When a relationship is created, write **both** files (to maintain inverse predicates).
 
@@ -280,7 +263,7 @@ repo-root/
 
 ## In-Memory Graph
 
-- **Runtime:** Single `RDFLib ConjunctiveGraph` loaded eagerly at startup from all `.jsonld` files in the configured repo.
+- **Runtime:** Single `RDFLib ConjunctiveGraph` loaded eagerly at startup from all `.ttl` files in the configured repo.
 - **Named graphs:**
   - `urn:graph:local` — all local glossary terms and categories
   - `urn:graph:external:{id}` — each registered external ontology
@@ -359,7 +342,7 @@ The MCP server does **not** call the Claude API. The host LLM handles all conver
 1. **Core library** (`src/glossary_agent/`)
    - `config.py` — load/validate `glossary-config.yaml`
    - `graph.py` — RDFLib graph management (load, query, mutate)
-   - `writer.py` — JSON-LD serialization, atomic file writes, IRI-to-path mapping
+   - `writer.py` — RDFLib graph mutations, Turtle serialization, atomic file writes, IRI-to-path mapping
    - `validator.py` — Skosify + pyshacl pipeline, plain-English output
    - `operations.py` — term CRUD, relationship management, browse/search
 
@@ -371,15 +354,14 @@ The MCP server does **not** call the Claude API. The host LLM handles all conver
    - `glossary-agent --repo ./my-glossary` — starts MCP server pointing at a local directory
    - Used for development and standalone deployments
 
-### Phase 2 (future)
+### Phase 2 (partially complete)
 
-- Git branching, PRs, review workflows
+- ✅ Git branching, per-operation commits, push, PR creation
 - Multi-user concurrency control
 - Approval workflows
 - Slack adapter (Claude bot + MCP server)
 - DataHub Ask DataHub adapter
 - Git pre-commit hook for Skosify validation
-- Canonical JSON-LD serialization (deterministic key ordering for clean diffs)
 
 ---
 
@@ -392,7 +374,7 @@ These Phase 1 decisions avoid Phase 2 refactoring:
 - **`dcterms:modified` on every write** — file-level timestamps as fallback to git history
 - **No in-process locking** — concurrency will be handled by git branch workflows
 - **Operations log in tool responses** — designed to feed a Phase 2 commit message generator
-- **Canonical serialization mindset** — sort keys consistently in JSON-LD output
+- **Canonical serialization** — RDFLib serializes Turtle deterministically; clean diffs by design
 
 ---
 
@@ -410,38 +392,17 @@ These Phase 1 decisions avoid Phase 2 refactoring:
 
 ---
 
-## Standard JSON-LD Context
+## Standard Turtle Prefixes
 
-```jsonld
-{
-  "@context": {
-    "skos": "http://www.w3.org/2004/02/skos/core#",
-    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
-    "owl": "http://www.w3.org/2002/07/owl#",
-    "dcterms": "http://purl.org/dc/terms/",
-    "xsd": "http://www.w3.org/2001/XMLSchema#",
-    "sh": "http://www.w3.org/ns/shacl#",
-    "prefLabel": "skos:prefLabel",
-    "definition": "skos:definition",
-    "altLabel": "skos:altLabel",
-    "scopeNote": "skos:scopeNote",
-    "broader": { "@id": "skos:broader", "@type": "@id" },
-    "narrower": { "@id": "skos:narrower", "@type": "@id" },
-    "related": { "@id": "skos:related", "@type": "@id" },
-    "exactMatch": { "@id": "skos:exactMatch", "@type": "@id" },
-    "closeMatch": { "@id": "skos:closeMatch", "@type": "@id" },
-    "narrowMatch": { "@id": "skos:narrowMatch", "@type": "@id" },
-    "broadMatch": { "@id": "skos:broadMatch", "@type": "@id" },
-    "relatedMatch": { "@id": "skos:relatedMatch", "@type": "@id" },
-    "isPartOf": { "@id": "dcterms:isPartOf", "@type": "@id" },
-    "hasPart": { "@id": "dcterms:hasPart", "@type": "@id" },
-    "created": { "@id": "dcterms:created", "@type": "xsd:dateTime" },
-    "modified": { "@id": "dcterms:modified", "@type": "xsd:dateTime" },
-    "creator": "dcterms:creator",
-    "inScheme": { "@id": "skos:inScheme", "@type": "@id" },
-    "member": { "@id": "skos:member", "@type": "@id" }
-  }
-}
+Every `.ttl` file is serialized by RDFLib with these prefix declarations:
+
+```turtle
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix ga:      <https://vocab.glossary-agent.io/> .
 ```
 
 ---

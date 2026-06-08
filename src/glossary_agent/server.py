@@ -181,7 +181,7 @@ def create_term(
     owner: str | None = None,
 ) -> str:
     """
-    Create a new glossary term and write it to disk as a JSON-LD file.
+    Create a new glossary term and write it to disk as a Turtle (.ttl) file.
 
     If domain is omitted, the default namespace is used — narrate this to the user.
     Returns status, IRI, file path, and any SKOS validation warnings.
