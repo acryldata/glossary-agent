@@ -1,0 +1,147 @@
+"""Git operations for glossary-agent write tracking.
+
+This module is intentionally domain-agnostic — it knows nothing about glossary
+terms, events, or JSON-LD. It can be extracted and reused for any file-based
+management tool that wants per-operation git commits.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import subprocess
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+STATE_FILE = ".glossary-agent-state.json"
+
+
+def _git(repo_path: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(repo_path), *args],
+        capture_output=True, text=True, check=check,
+    )
+
+
+def is_git_repo(repo_path: Path) -> bool:
+    return _git(repo_path, "rev-parse", "--git-dir", check=False).returncode == 0
+
+
+def dirty_files(repo_path: Path) -> list[str]:
+    """Return list of uncommitted/unstaged change lines (porcelain format)."""
+    result = _git(repo_path, "status", "--porcelain")
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+def head_branch(repo_path: Path) -> str | None:
+    """Current branch name, or None if detached HEAD or empty repo."""
+    result = _git(repo_path, "rev-parse", "--abbrev-ref", "HEAD", check=False)
+    if result.returncode != 0:
+        return None
+    name = result.stdout.strip()
+    return None if name == "HEAD" else name
+
+
+def list_branches(repo_path: Path) -> list[str]:
+    result = _git(repo_path, "branch", "--format=%(refname:short)", check=False)
+    return [b.strip() for b in result.stdout.splitlines() if b.strip()]
+
+
+def get_established_branch(repo_path: Path) -> str | None:
+    state_file = repo_path / STATE_FILE
+    if not state_file.exists():
+        return None
+    try:
+        return json.loads(state_file.read_text(encoding="utf-8")).get("branch")
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def _write_state(repo_path: Path, branch: str) -> None:
+    (repo_path / STATE_FILE).write_text(json.dumps({"branch": branch}), encoding="utf-8")
+
+
+def establish_branch(repo_path: Path, name: str) -> dict:
+    """Check out or create `name`, write state file. Returns status dict."""
+    dirty = dirty_files(repo_path)
+    if dirty:
+        dirty_list = "\n".join(f"  {f}" for f in dirty)
+        return {
+            "status": "error",
+            "message": (
+                "The glossary repo has uncommitted changes. Resolve them before "
+                f"establishing a branch.\nDirty files:\n{dirty_list}"
+            ),
+        }
+    branches = list_branches(repo_path)
+    if name in branches:
+        _git(repo_path, "checkout", name)
+        action = "switched"
+    else:
+        _git(repo_path, "checkout", "-b", name)
+        action = "created"
+    _write_state(repo_path, name)
+    return {"status": action, "branch": name}
+
+
+def commit_changes(
+    repo_path: Path,
+    subject: str,
+    body: str,
+    files_changed: list[Path],
+    files_deleted: list[Path],
+) -> str:
+    """Stage specific files and create a commit. Returns short commit hash.
+
+    Args:
+        repo_path: Root of the git repository.
+        subject: Single-line commit message subject.
+        body: Commit message body (appended after a blank line).
+        files_changed: Paths to new or modified files to stage.
+        files_deleted: Paths to deleted files to stage (file need not exist on disk).
+    """
+    branch = get_established_branch(repo_path)
+    if not branch:
+        raise RuntimeError("No established branch — cannot commit.")
+
+    current = head_branch(repo_path)
+    if current != branch:
+        raise RuntimeError(
+            f"HEAD is on '{current}' but established branch is '{branch}'. "
+            "Call set_branch to re-establish."
+        )
+
+    # git add handles both new/modified (file exists) and deleted (file absent) paths
+    for path in [*files_changed, *files_deleted]:
+        rel = str(path.relative_to(repo_path))
+        _git(repo_path, "add", rel)
+
+    message = f"{subject}\n\n{body}" if body else subject
+    _git(repo_path, "commit", "-m", message)
+    return _git(repo_path, "rev-parse", "--short", "HEAD").stdout.strip()
+
+
+def push_branch(repo_path: Path) -> dict:
+    """Push the established branch to origin. Returns branch and remote URL."""
+    branch = get_established_branch(repo_path)
+    if not branch:
+        return {"status": "error", "message": "No established branch to push."}
+    _git(repo_path, "push", "-u", "origin", branch)
+    remote = _git(repo_path, "remote", "get-url", "origin").stdout.strip()
+    base_url = remote.removesuffix(".git")
+    return {"status": "pushed", "branch": branch, "url": f"{base_url}/tree/{branch}"}
+
+
+def open_pr(repo_path: Path, title: str, body: str, base: str = "main") -> dict:
+    """Create a PR via the gh CLI. Returns PR URL and number."""
+    branch = get_established_branch(repo_path)
+    if not branch:
+        return {"status": "error", "message": "No established branch — cannot open PR."}
+    result = subprocess.run(
+        ["gh", "pr", "create", "--base", base, "--head", branch, "--title", title, "--body", body],
+        capture_output=True, text=True, cwd=str(repo_path),
+    )
+    if result.returncode != 0:
+        return {"status": "error", "message": result.stderr.strip()}
+    pr_url = result.stdout.strip()
+    return {"status": "opened", "url": pr_url}

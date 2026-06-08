@@ -3,15 +3,16 @@ import logging
 from pathlib import Path
 from urllib.parse import urlparse
 
-from rdflib import URIRef
+from rdflib import Literal, URIRef
+from rdflib.namespace import DCTERMS, SKOS, XSD
 
 from .config import GlossaryConfig
 from .graph import GlossaryGraph
 from .writer import (
-    name_to_iri, iri_to_path, build_term_doc,
-    write_jsonld, read_jsonld,
-    add_rel_to_doc, remove_rel_from_doc, remove_ref_from_doc,
-    replace_iri_in_doc, now_iso,
+    name_to_iri, iri_to_path, now_iso,
+    FIELD_PREDICATES,
+    add_term, set_field, add_relationship, remove_relationship_triple,
+    remove_object_refs, rename_subject, write_term,
 )
 from .eventlog import append_event
 from .events import (
@@ -69,15 +70,6 @@ VALID_RELATIONSHIPS = sorted({
     "plays the role of", "is role-played by",
 })
 
-FIELD_MAP = {
-    "definition":     "skos:definition",
-    "name":           "skos:prefLabel",
-    "notes":          "skos:scopeNote",
-    "editorial_note": "skos:editorialNote",
-    "hidden_label":   "skos:hiddenLabel",
-    "owner":          "dcterms:creator",
-}
-
 
 def resolve_relationship(rel: str) -> tuple[str, str | None] | None:
     return _RELS.get(rel.lower().strip())
@@ -89,11 +81,6 @@ def _infer_namespace(config: GlossaryConfig, domain: str | None) -> str:
         if ns:
             return ns
     return config.namespaces.default
-
-
-def _reload_iri(graph: GlossaryGraph, iri: str, file_path: Path) -> None:
-    graph.remove_subject_triples(iri)
-    graph.local.parse(str(file_path), format="json-ld")
 
 
 # --- Public operations ---
@@ -114,14 +101,9 @@ def create_term(
     if graph.term_exists(iri):
         return {"status": "error", "message": f"A term called '{name}' already exists at {iri}."}
 
-    doc = build_term_doc(
-        iri=iri, name=name, definition=definition,
-        synonyms=synonyms, notes=notes, owner=owner,
-        in_scheme=namespace.rstrip("/"),
-    )
     file_path = iri_to_path(iri, repo_path)
-    write_jsonld(doc, file_path)
-    graph.local.parse(str(file_path), format="json-ld")
+    add_term(graph.local, iri, name, definition, namespace, synonyms or [], notes, owner)
+    write_term(graph.local, iri, file_path)
 
     warnings = validate(graph.local)
     result = {
@@ -138,7 +120,7 @@ def create_term(
         namespace=namespace, domain=domain or "(default)",
         file=str(file_path.relative_to(repo_path)),
         synonyms=synonyms or [], notes=notes, owner=owner,
-    ))
+    ), files_changed=[file_path], event_backend=graph.config.event_backend)
     return result
 
 
@@ -151,30 +133,24 @@ def update_term(
 ) -> dict:
     iri = _resolve_iri(graph, iri)
     if isinstance(iri, dict):
-        return iri  # error or ambiguous
+        return iri
+
+    field_info = FIELD_PREDICATES.get(field.lower())
+    if not field_info:
+        return {
+            "status": "error",
+            "message": f"Unknown field: '{field}'. Valid fields: {sorted(FIELD_PREDICATES)}",
+        }
+    predicate, lang = field_info
 
     file_path = iri_to_path(iri, repo_path)
-    if not file_path.exists():
-        return {"status": "error", "message": f"File not found for {iri}"}
-
-    doc = read_jsonld(file_path)
-    rdf_field = FIELD_MAP.get(field.lower(), field)
-
-    existing = doc.get(rdf_field)
-    old_value = existing.get("@value") if isinstance(existing, dict) else existing
-
-    if rdf_field in ("skos:definition", "skos:prefLabel", "skos:scopeNote", "skos:editorialNote", "skos:hiddenLabel"):
-        doc[rdf_field] = {"@language": "en", "@value": value}
-    else:
-        doc[rdf_field] = value
-    doc["dcterms:modified"] = {"@type": "xsd:dateTime", "@value": now_iso()}
-
-    write_jsonld(doc, file_path)
-    _reload_iri(graph, iri, file_path)
+    old_value = set_field(graph.local, iri, predicate, value, lang)
+    write_term(graph.local, iri, file_path)
 
     warnings = validate(graph.local)
     result = {"status": "updated", "iri": iri, "field": field, "old_value": old_value, "new_value": value, "warnings": warnings}
-    append_event(repo_path, TermUpdatedEvent(iri=iri, field=field, old_value=old_value, new_value=value))
+    append_event(repo_path, TermUpdatedEvent(iri=iri, field=field, old_value=old_value, new_value=value),
+        files_changed=[file_path], event_backend=graph.config.event_backend)
     return result
 
 
@@ -208,22 +184,15 @@ def delete_term(
 
     updated_files: list[str] = []
 
-    # Remove references from other files
     for ref_iri in referencing:
+        remove_object_refs(graph.local, iri, ref_iri)
         ref_path = iri_to_path(ref_iri, repo_path)
-        if ref_path.exists():
-            doc, changed = remove_ref_from_doc(read_jsonld(ref_path), iri)
-            if changed:
-                write_jsonld(doc, ref_path)
-                _reload_iri(graph, ref_iri, ref_path)
-                updated_files.append(str(ref_path.relative_to(repo_path)))
+        write_term(graph.local, ref_iri, ref_path)
+        updated_files.append(str(ref_path.relative_to(repo_path)))
 
-    # Delete the term's own file
     file_path = iri_to_path(iri, repo_path)
-    if file_path.exists():
-        file_path.unlink()
-
     graph.remove_subject_all(iri)
+    file_path.unlink(missing_ok=True)
 
     result = {
         "status": "deleted",
@@ -231,7 +200,10 @@ def delete_term(
         "name": name,
         "files_updated": updated_files,
     }
-    append_event(repo_path, TermDeletedEvent(iri=iri, name=name, files_updated=updated_files))
+    append_event(repo_path, TermDeletedEvent(iri=iri, name=name, files_updated=updated_files),
+        files_changed=[repo_path / f for f in updated_files],
+        files_deleted=[file_path],
+        event_backend=graph.config.event_backend)
     return result
 
 
@@ -262,23 +234,18 @@ def relate_terms(
 
     src_path = iri_to_path(source_iri, repo_path)
     tgt_path = iri_to_path(target_iri, repo_path)
-
     updated_files: list[str] = []
 
-    # Write forward relationship to source file
-    if src_path.exists():
-        doc = add_rel_to_doc(read_jsonld(src_path), fwd, target_iri)
-        write_jsonld(doc, src_path)
-        _reload_iri(graph, source_iri, src_path)
-        updated_files.append(str(src_path.relative_to(repo_path)))
+    add_relationship(graph.local, source_iri, fwd, target_iri)
+    write_term(graph.local, source_iri, src_path)
+    updated_files.append(str(src_path.relative_to(repo_path)))
 
-    # Write inverse to target file
-    if inv and tgt_path.exists():
-        doc = add_rel_to_doc(read_jsonld(tgt_path), inv, source_iri)
-        write_jsonld(doc, tgt_path)
-        _reload_iri(graph, target_iri, tgt_path)
-        if str(tgt_path.relative_to(repo_path)) not in updated_files:
-            updated_files.append(str(tgt_path.relative_to(repo_path)))
+    if inv:
+        add_relationship(graph.local, target_iri, inv, source_iri)
+        write_term(graph.local, target_iri, tgt_path)
+        tgt_rel = str(tgt_path.relative_to(repo_path))
+        if tgt_rel not in updated_files:
+            updated_files.append(tgt_rel)
 
     warnings = validate(graph.local)
     result = {
@@ -296,7 +263,7 @@ def relate_terms(
         source_iri=source_iri, source_name=source_name,
         target_iri=target_iri, target_name=target_name,
         relationship=relationship, predicate=fwd, inverse_predicate=inv,
-    ))
+    ), files_changed=[repo_path / f for f in updated_files], event_backend=graph.config.event_backend)
     return result
 
 
@@ -312,23 +279,20 @@ def remove_relationship(
         return {"status": "error", "message": f"Unknown relationship: '{relationship}'"}
 
     fwd, inv = rel_info
+    src_path = iri_to_path(source_iri, repo_path)
+    tgt_path = iri_to_path(target_iri, repo_path)
     updated_files: list[str] = []
 
-    src_path = iri_to_path(source_iri, repo_path)
-    if src_path.exists():
-        doc = remove_rel_from_doc(read_jsonld(src_path), fwd, target_iri)
-        write_jsonld(doc, src_path)
-        _reload_iri(graph, source_iri, src_path)
-        updated_files.append(str(src_path.relative_to(repo_path)))
+    remove_relationship_triple(graph.local, source_iri, fwd, target_iri)
+    write_term(graph.local, source_iri, src_path)
+    updated_files.append(str(src_path.relative_to(repo_path)))
 
     if inv:
-        tgt_path = iri_to_path(target_iri, repo_path)
-        if tgt_path.exists():
-            doc = remove_rel_from_doc(read_jsonld(tgt_path), inv, source_iri)
-            write_jsonld(doc, tgt_path)
-            _reload_iri(graph, target_iri, tgt_path)
-            if str(tgt_path.relative_to(repo_path)) not in updated_files:
-                updated_files.append(str(tgt_path.relative_to(repo_path)))
+        remove_relationship_triple(graph.local, target_iri, inv, source_iri)
+        write_term(graph.local, target_iri, tgt_path)
+        tgt_rel = str(tgt_path.relative_to(repo_path))
+        if tgt_rel not in updated_files:
+            updated_files.append(tgt_rel)
 
     result = {
         "status": "relationship_removed",
@@ -340,7 +304,7 @@ def remove_relationship(
     append_event(repo_path, RelationshipRemovedEvent(
         source_iri=source_iri, target_iri=target_iri,
         relationship=relationship, files_updated=updated_files,
-    ))
+    ), files_changed=[repo_path / f for f in updated_files], event_backend=graph.config.event_backend)
     return result
 
 
@@ -365,7 +329,6 @@ def rename_term(
     if new_domain:
         new_namespace = _infer_namespace(graph.config, new_domain)
     else:
-        # Preserve current namespace: scheme://authority/path-up-to-last-segment/
         parsed = urlparse(iri)
         parent = parsed.path.rsplit("/", 1)[0]
         new_namespace = f"{parsed.scheme}://{parsed.netloc}{parent}/"
@@ -402,32 +365,26 @@ def rename_term(
             ),
         }
 
-    if not old_path.exists():
-        return {"status": "error", "message": f"File not found: {old_path}"}
+    # Move all triples to new IRI and update all cross-references in the graph
+    rename_subject(graph.local, iri, new_iri)
 
-    doc = read_jsonld(old_path)
-    doc, _ = replace_iri_in_doc(doc, iri, new_iri)
     if new_name:
-        doc["skos:prefLabel"] = {"@language": "en", "@value": new_name}
+        graph.local.remove((URIRef(new_iri), SKOS.prefLabel, None))
+        graph.local.add((URIRef(new_iri), SKOS.prefLabel, Literal(new_name, lang="en")))
     if new_domain:
-        doc["skos:inScheme"] = {"@id": new_namespace.rstrip("/")}
-    doc["dcterms:modified"] = {"@type": "xsd:dateTime", "@value": now_iso()}
+        graph.local.remove((URIRef(new_iri), SKOS.inScheme, None))
+        graph.local.add((URIRef(new_iri), SKOS.inScheme, URIRef(new_namespace.rstrip("/"))))
+    graph.local.remove((URIRef(new_iri), DCTERMS.modified, None))
+    graph.local.add((URIRef(new_iri), DCTERMS.modified, Literal(now_iso(), datatype=XSD.dateTime)))
 
-    write_jsonld(doc, new_path)
-    old_path.unlink()
-
-    graph.remove_subject_all(iri)
-    graph.local.parse(str(new_path), format="json-ld")
+    write_term(graph.local, new_iri, new_path)
+    old_path.unlink(missing_ok=True)
 
     updated_files = [str(new_path.relative_to(repo_path))]
     for ref_iri in referencing:
         ref_path = iri_to_path(ref_iri, repo_path)
-        if ref_path.exists():
-            ref_doc, changed = replace_iri_in_doc(read_jsonld(ref_path), iri, new_iri)
-            if changed:
-                write_jsonld(ref_doc, ref_path)
-                _reload_iri(graph, ref_iri, ref_path)
-                updated_files.append(str(ref_path.relative_to(repo_path)))
+        write_term(graph.local, ref_iri, ref_path)
+        updated_files.append(str(ref_path.relative_to(repo_path)))
 
     warnings = validate(graph.local)
     result = {
@@ -443,14 +400,15 @@ def rename_term(
         old_iri=iri, new_iri=new_iri,
         old_name=old_name, new_name=effective_name,
         files_updated=updated_files,
-    ))
+    ), files_changed=[repo_path / f for f in updated_files],
+        files_deleted=[old_path],
+        event_backend=graph.config.event_backend)
     return result
 
 
 # --- Internal helpers ---
 
 def _resolve_iri(graph: GlossaryGraph, iri_or_name: str) -> str | dict:
-    """Return a confirmed IRI or an error/ambiguous dict."""
     if graph.term_exists(iri_or_name):
         return iri_or_name
     matches = graph.find_terms(iri_or_name)

@@ -30,10 +30,10 @@ class GlossaryGraph:
 
     def _load_local(self) -> None:
         local = self.cg.get_context(LOCAL_GRAPH)
-        files = list(self.repo_path.rglob("*.jsonld"))
+        files = list(self.repo_path.rglob("*.ttl"))
         for f in files:
             try:
-                local.parse(str(f), format="json-ld")
+                local.parse(str(f), format="turtle")
             except Exception as e:
                 logger.warning("Could not parse %s: %s", f, e)
         triple_count = len(local)

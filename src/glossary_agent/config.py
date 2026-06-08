@@ -26,6 +26,7 @@ class GlossaryConfig(BaseModel):
     reasoner_compatible: bool = False
     external_ontologies: list[ExternalOntology] = []
     role: Literal["author", "governor", "admin"] = "admin"
+    event_backend: Literal["jsonl", "git"] = "jsonl"
 
     @field_validator("namespaces", mode="before")
     @classmethod

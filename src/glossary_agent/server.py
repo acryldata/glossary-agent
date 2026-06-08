@@ -30,7 +30,12 @@ mcp = FastMCP(
         "When you infer a structural decision (e.g. namespace, relationship type), "
         "narrate it to the user before or after the tool call. "
         "For delete operations, always call with confirmed=false first, present the summary, "
-        "and only call again with confirmed=true after the user explicitly confirms."
+        "and only call again with confirmed=true after the user explicitly confirms. "
+        "When a write tool returns status 'needs_branch', present the available branches to the user "
+        "and ask which one to work on (or whether to create a new branch). "
+        "Then call set_branch(name) with their answer before retrying the original operation. "
+        "When the user wants to submit or share their work, call push_branch then open_pr. "
+        "Generate the PR title and body from the conversation — summarize what terms were added or changed and why."
     ),
 )
 
@@ -58,6 +63,112 @@ def _state() -> tuple[Path, GlossaryGraph, GlossaryConfig]:
     return _repo_path, _graph, _config
 
 
+def _require_branch() -> str | None:
+    """Return a JSON error string if git mode is active but no branch is established, else None."""
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return None
+    from .gitops import is_git_repo, get_established_branch, list_branches
+    if not is_git_repo(repo_path):
+        return json.dumps({
+            "status": "error",
+            "message": "The glossary repo is not a git repository. Initialize it with `git init`.",
+        })
+    branch = get_established_branch(repo_path)
+    if branch:
+        return None
+    branches = list_branches(repo_path)
+    branch_list = (
+        "\n".join(f"  - {b}" for b in branches)
+        if branches else
+        "  (no branches yet — provide a new branch name to create one)"
+    )
+    return json.dumps({
+        "status": "needs_branch",
+        "message": (
+            "No working branch established. Ask the user which branch to work on, "
+            "then call set_branch(name) with their answer.\n"
+            f"Available branches:\n{branch_list}"
+        ),
+    })
+
+
+# ── Branch management (git mode) ──────────────────────────────────────────────
+
+@mcp.tool()
+def set_branch(name: str) -> str:
+    """
+    Establish the working branch for this glossary session.
+
+    Checks out an existing branch or creates a new one. Must be called before
+    any write operations when event_backend is 'git'. Fails if the repo has
+    uncommitted changes.
+
+    name: Branch name (e.g. "feature/credit-taxonomy").
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git' — branching is not active."})
+    from .gitops import is_git_repo, establish_branch
+    if not is_git_repo(repo_path):
+        return json.dumps({"status": "error", "message": "The glossary repo is not a git repository."})
+    return json.dumps(establish_branch(repo_path, name))
+
+
+@mcp.tool()
+def get_branch() -> str:
+    """Return the current established branch and git status for this glossary session."""
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import is_git_repo, get_established_branch, head_branch, list_branches
+    if not is_git_repo(repo_path):
+        return json.dumps({"status": "error", "message": "Not a git repository."})
+    established = get_established_branch(repo_path)
+    head = head_branch(repo_path)
+    return json.dumps({
+        "status": "ok",
+        "established_branch": established,
+        "head_branch": head,
+        "in_sync": established == head,
+        "available_branches": list_branches(repo_path),
+    })
+
+
+@mcp.tool()
+def push_branch() -> str:
+    """
+    Push the established branch to the remote (origin).
+
+    Call this when the user is ready to share their work or open a PR.
+    Safe to call multiple times — subsequent pushes update the remote branch.
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import push_branch as _push
+    return json.dumps(_push(repo_path))
+
+
+@mcp.tool()
+def open_pr(title: str, body: str, base: str = "main") -> str:
+    """
+    Open a pull request from the established branch.
+
+    Call push_branch first if you haven't already pushed the current work.
+    Requires the gh CLI to be installed and authenticated.
+
+    title: PR title — a concise summary of the changes.
+    body:  PR description in markdown — summarize what was added/changed and why.
+    base:  Target branch to merge into (default: main).
+    """
+    repo_path, _, config = _state()
+    if config.event_backend != "git":
+        return json.dumps({"status": "skipped", "message": "event_backend is not 'git'."})
+    from .gitops import open_pr as _open_pr
+    return json.dumps(_open_pr(repo_path, title, body, base))
+
+
 # ── Term operations ───────────────────────────────────────────────────────────
 
 @mcp.tool()
@@ -75,6 +186,8 @@ def create_term(
     If domain is omitted, the default namespace is used — narrate this to the user.
     Returns status, IRI, file path, and any SKOS validation warnings.
     """
+    if err := _require_branch():
+        return err
     repo_path, graph, _ = _state()
     return json.dumps(op_create(graph, repo_path, name, definition, domain, synonyms, notes, owner))
 
@@ -88,6 +201,8 @@ def update_term(iri: str, field: str, value: str) -> str:
     field: One of: name, definition, notes, editorial_note, hidden_label, owner
     value: New value for the field.
     """
+    if err := _require_branch():
+        return err
     repo_path, graph, _ = _state()
     return json.dumps(op_update(graph, repo_path, iri, field, value))
 
@@ -100,6 +215,8 @@ def delete_term(iri: str, confirmed: bool = False) -> str:
     Always call with confirmed=false first. Present the summary to the user
     and ask for confirmation. Only call with confirmed=true after they agree.
     """
+    if err := _require_branch():
+        return err
     repo_path, graph, _ = _state()
     return json.dumps(op_delete(graph, repo_path, iri, confirmed))
 
@@ -143,6 +260,8 @@ def rename_term(
     new_domain: New domain key from config (e.g. "credit") — moves the term to that namespace.
     confirmed: Set to true only after the user approves the preview.
     """
+    if err := _require_branch():
+        return err
     repo_path, graph, _ = _state()
     return json.dumps(op_rename(graph, repo_path, iri, new_name, new_domain, confirmed))
 
@@ -159,6 +278,8 @@ def relate_terms(source_iri: str, target_iri: str, relationship: str) -> str:
       or shorthand: "broader", "narrower", "related", "exactMatch",
       "playsRoleOf", "isRolePlayedBy", etc.
     """
+    if err := _require_branch():
+        return err
     repo_path, graph, _ = _state()
     return json.dumps(op_relate(graph, repo_path, source_iri, target_iri, relationship))
 
@@ -166,6 +287,8 @@ def relate_terms(source_iri: str, target_iri: str, relationship: str) -> str:
 @mcp.tool()
 def remove_relationship(source_iri: str, target_iri: str, relationship: str) -> str:
     """Remove a relationship between two terms. The inverse is also removed."""
+    if err := _require_branch():
+        return err
     repo_path, graph, _ = _state()
     return json.dumps(op_unrelate(graph, repo_path, source_iri, target_iri, relationship))
 
